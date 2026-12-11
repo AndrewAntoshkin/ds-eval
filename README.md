@@ -49,10 +49,21 @@ ds-eval run --model fixture --suite smoke --runtime
 ```text
 ds-eval init
 ds-eval list
-ds-eval run --model fixture --suite smoke
-ds-eval compare RUN_A RUN_B
+ds-eval run --model fixture --suite smoke --min-score 80 --min-ds 80
+ds-eval compare RUN_A RUN_B --fail-on-regression --max-drop 2.0
 ds-eval report RUN_ID
 ds-eval dashboard
+```
+
+### CI gates & regression diffs
+
+Use `--min-score` / `--min-ds` on `ds-eval run` or `--fail-on-regression` / `--max-drop` on `ds-eval compare` to fail CI when an agent or prompt degrades DS compliance.
+
+For silent-regression alerts (when the average score rises while individual cases regress), multi-trial flakiness detection, and standalone HTML diff reports, pipe `ds-eval` runs straight into [`prompt-regress`](https://github.com/AndrewAntoshkin/prompt-regress):
+
+```bash
+prompt-regress diff runs/fixture-good runs/new-run --html diff.html
+prompt-regress gate runs/fixture-good runs/new-run --max-regressions 0
 ```
 
 ## Dataset

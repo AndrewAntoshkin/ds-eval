@@ -58,6 +58,8 @@ def run(
     limit: int | None = typer.Option(None, "--limit"),
     case_id: str | None = typer.Option(None, "--case"),
     runtime: bool | None = typer.Option(None, "--runtime/--no-runtime", help="Playwright + axe. Default on for live models."),
+    min_score: float | None = typer.Option(None, "--min-score", help="Exit 1 if overall score is below this threshold."),
+    min_ds: float | None = typer.Option(None, "--min-ds", help="Exit 1 if average DS compliance is below this threshold."),
 ) -> None:
     load_env()
     try:
@@ -94,9 +96,27 @@ def run(
     console.print(table)
     console.print(f"wrote {run_dir}")
 
+    failed = False
+    if min_score is not None and float(summary["overall"]) < min_score:
+        console.print(f"[red]GATE FAILED: overall {summary['overall']} < {min_score}[/red]")
+        failed = True
+    if min_ds is not None:
+        ds_scores = [float(c["scores"]["ds_compliance"]) for c in summary["cases"] if c["scores"].get("ds_compliance") is not None]
+        avg_ds = sum(ds_scores) / len(ds_scores) if ds_scores else 0.0
+        if avg_ds < min_ds:
+            console.print(f"[red]GATE FAILED: avg DS compliance {avg_ds:.1f} < {min_ds}[/red]")
+            failed = True
+    if failed:
+        raise typer.Exit(1)
+
 
 @app.command()
-def compare(run_a: str = typer.Argument(...), run_b: str = typer.Argument(...)) -> None:
+def compare(
+    run_a: str = typer.Argument(...),
+    run_b: str = typer.Argument(...),
+    fail_on_regression: bool = typer.Option(False, "--fail-on-regression", help="Exit 1 if any case regressed."),
+    max_drop: float | None = typer.Option(None, "--max-drop", help="Exit 1 if overall delta drops by more than this amount."),
+) -> None:
     root = repo_root() / "runs"
     a = Path(run_a) if Path(run_a).exists() else root / run_a
     b = Path(run_b) if Path(run_b).exists() else root / run_b
@@ -111,6 +131,16 @@ def compare(run_a: str = typer.Argument(...), run_b: str = typer.Argument(...)) 
     console.print(
         f"{result['counts']['improved']} improved · {result['counts']['regressions']} regressions · {result['counts']['unchanged']} unchanged"
     )
+    failed = False
+    if fail_on_regression and result["counts"]["regressions"] > 0:
+        console.print(f"[red]GATE FAILED: {result['counts']['regressions']} regressions detected[/red]")
+        failed = True
+    overall_delta = float(result["deltas"].get("overall", 0.0))
+    if max_drop is not None and overall_delta < -abs(max_drop):
+        console.print(f"[red]GATE FAILED: overall delta {overall_delta:+.1f} exceeds max drop -{abs(max_drop):.1f}[/red]")
+        failed = True
+    if failed:
+        raise typer.Exit(1)
 
 
 @app.command()

@@ -1,6 +1,6 @@
 [project]
 name = "ds-eval"
-version = "0.1.0"
+version = "0.2.0"
 description = "Benchmark how well coding agents use a design system."
 readme = "README.md"
 requires-python = ">=3.11"
